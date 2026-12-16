@@ -1,13 +1,16 @@
 using System;
 using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace Seamless
 {
-    /// <summary>GameData/Seamless/settings.cfg, read once per flight scene.</summary>
+    /// <summary>GameData/Seamless/settings.cfg, read again whenever a shot or a transition starts.</summary>
     internal sealed class Settings
     {
-        public bool enabled = true;
+        public bool enabled = true;           // master switch for the whole mod
+        public bool cinematics = true;        // arrival shots (independent of the transitions)
 
         // trigger
         public float quietSeconds = 1f;      // engines off for this long before the shot starts
@@ -40,6 +43,10 @@ namespace Seamless
         public bool showApPe = true;
         public bool showMissionTime = true;
         public bool showVesselMarker = true;
+        public bool showPlanetFacts = true;      // planet info on the arrival card
+        public bool showPlanetSize = true;       // ... radius and surface gravity line
+        public bool showPlanetAtmosphere = true; // ... atmosphere line
+        public bool showPlanetDayMoons = true;   // ... day length and moons line
 
         // loading-screen transitions (need Harmony)
         public bool spaceCenterTransition = true;
@@ -88,7 +95,6 @@ namespace Seamless
 
         public bool debugLog = false;
         public float transitionTimeScale = 1f;   // every leg of the transitions takes this many times as long (1 = as designed, 1.5 = slower)
-        public bool showPlanetFacts = true;   // hidden: radius, gravity, atmosphere, day, moons on the arrival card
         public bool frameProbe = false;   // hidden: one log line per rendered frame of every camera move
 
         public static Settings Load()
@@ -117,6 +123,7 @@ namespace Seamless
                 }
 
                 Bool(n, "enabled", ref s.enabled);
+                Bool(n, "cinematics", ref s.cinematics);
                 Float(n, "quietSeconds", ref s.quietSeconds);
                 Bool(n, "includeStars", ref s.includeStars);
                 Float(n, "planetFraction", ref s.planetFraction);
@@ -141,6 +148,10 @@ namespace Seamless
                 Bool(n, "showApPe", ref s.showApPe);
                 Bool(n, "showMissionTime", ref s.showMissionTime);
                 Bool(n, "showVesselMarker", ref s.showVesselMarker);
+                Bool(n, "showPlanetFacts", ref s.showPlanetFacts);
+                Bool(n, "showPlanetSize", ref s.showPlanetSize);
+                Bool(n, "showPlanetAtmosphere", ref s.showPlanetAtmosphere);
+                Bool(n, "showPlanetDayMoons", ref s.showPlanetDayMoons);
                 Bool(n, "spaceCenterTransition", ref s.spaceCenterTransition);
                 Bool(n, "trackingStationTransition", ref s.trackingStationTransition);
                 Bool(n, "vesselSwitchTransition", ref s.vesselSwitchTransition);
@@ -184,7 +195,6 @@ namespace Seamless
                 Key(n, "previewKey", ref s.previewKey);
                 Bool(n, "debugLog", ref s.debugLog);
                 Float(n, "transitionTimeScale", ref s.transitionTimeScale);
-                Bool(n, "showPlanetFacts", ref s.showPlanetFacts);
                 Bool(n, "frameProbe", ref s.frameProbe);
             }
             catch (Exception e)
@@ -193,6 +203,92 @@ namespace Seamless
             }
             s.Clamp();
             return s;
+        }
+
+        /// <summary>Writes the settings the menu edits back to settings.cfg, keeping every
+        /// other line (comments, hidden settings) intact; a missing key is added to the
+        /// SEAMLESS node.</summary>
+        public bool Save()
+        {
+            try
+            {
+                string path = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/Seamless/settings.cfg");
+                string text = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+                if (FindSeamlessBrace(text) < 0)
+                {
+                    if (text.Trim().Length > 0)
+                    {
+                        Log.Warn("settings.cfg has no SEAMLESS node; leaving it unchanged");
+                        return false;
+                    }
+                    text = "SEAMLESS\n{\n}\n";
+                }
+                text = SetValue(text, "enabled", enabled.ToString());
+                text = SetValue(text, "cinematics", cinematics.ToString());
+                text = SetValue(text, "includeStars", includeStars.ToString());
+                text = SetValue(text, "spaceCenterTransition", spaceCenterTransition.ToString());
+                text = SetValue(text, "trackingStationTransition", trackingStationTransition.ToString());
+                text = SetValue(text, "vesselSwitchTransition", vesselSwitchTransition.ToString());
+                text = SetValue(text, "flyFromSpaceCenter", flyFromSpaceCenter.ToString());
+                text = SetValue(text, "flyFromTrackingStation", flyFromTrackingStation.ToString());
+                text = SetValue(text, "editorTransition", editorTransition.ToString());
+                text = SetValue(text, "editorExitTransition", editorExitTransition.ToString());
+                text = SetValue(text, "trackingFromSpaceCenter", trackingFromSpaceCenter.ToString());
+                text = SetValue(text, "spaceCenterFromTrackingStation", spaceCenterFromTrackingStation.ToString());
+                text = SetValue(text, "launchTransition", launchTransition.ToString());
+                text = SetValue(text, "saveLoadTransition", saveLoadTransition.ToString());
+                text = SetValue(text, "mainMenuTransition", mainMenuTransition.ToString());
+                text = SetValue(text, "showApPe", showApPe.ToString());
+                text = SetValue(text, "showMissionTime", showMissionTime.ToString());
+                text = SetValue(text, "showVesselMarker", showVesselMarker.ToString());
+                text = SetValue(text, "showPlanetFacts", showPlanetFacts.ToString());
+                text = SetValue(text, "showPlanetSize", showPlanetSize.ToString());
+                text = SetValue(text, "showPlanetAtmosphere", showPlanetAtmosphere.ToString());
+                text = SetValue(text, "showPlanetDayMoons", showPlanetDayMoons.ToString());
+                text = SetValue(text, "skipKey", skipKey.ToString());
+                text = SetValue(text, "previewKey", previewKey.ToString());
+                File.WriteAllText(path, text, new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Warn("could not save settings.cfg: " + e.Message);
+                return false;
+            }
+        }
+
+        private static int FindSeamlessBrace(string text)
+        {
+            Match m = Regex.Match(text, @"^[ \t]*SEAMLESS\s*\{", RegexOptions.Multiline);
+            return m.Success ? m.Index + m.Length - 1 : -1;
+        }
+
+        private static int FindClosingBrace(string text, int open)
+        {
+            int depth = 0;
+            for (int i = open; i < text.Length; i++)
+            {
+                if (text[i] == '{') depth++;
+                else if (text[i] == '}')
+                {
+                    depth--;
+                    if (depth == 0) return i;
+                }
+            }
+            return -1;
+        }
+
+        private static string SetValue(string text, string key, string value)
+        {
+            var rx = new Regex(@"^([ \t]*" + Regex.Escape(key) + @"[ \t]*=[ \t]*)[^\r\n]*", RegexOptions.Multiline);
+            if (rx.IsMatch(text))
+                return rx.Replace(text, m => m.Groups[1].Value + value, 1);
+            int open = FindSeamlessBrace(text);
+            int close = open >= 0 ? FindClosingBrace(text, open) : -1;
+            if (close < 0)
+                return text;
+            string nl = text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
+            return text.Insert(close, "\t" + key + " = " + value + nl);
         }
 
         private void Clamp()

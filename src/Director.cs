@@ -18,6 +18,12 @@ namespace Seamless
         private Settings S;
         private Cinematic active;
 
+        /// <summary>Settings saved from the menu: the flight director reads them again now.</summary>
+        internal static void SettingsChanged()
+        {
+            if (instance != null) instance.S = Settings.Load();
+        }
+
         /// <summary>Ends a running arrival shot (camera handed back) - used before a scene transition.</summary>
         public static void AbortActive(string why)
         {
@@ -43,7 +49,9 @@ namespace Seamless
             instance = this;
             S = Settings.Load();
             GameEvents.onVesselWasModified.Add(OnVesselModified);
-            Log.Info("v" + AssemblyInfo.Version + " ready" + (S.enabled ? "" : " (disabled in settings.cfg)")
+            string off = !S.enabled ? " (disabled in settings.cfg)"
+                       : !S.cinematics ? " (cinematics disabled in settings.cfg)" : "";
+            Log.Info("v" + AssemblyInfo.Version + " ready" + off
                      + (S.previewKey != KeyCode.None ? ", preview key " + S.previewKey : ""));
         }
 
@@ -67,7 +75,7 @@ namespace Seamless
                 if (active.Done) active = null;
                 return;
             }
-            if (!S.enabled || !FlightGlobals.ready) return;
+            if (!S.enabled || !S.cinematics || !FlightGlobals.ready) return;
             Vessel v = FlightGlobals.ActiveVessel;
             if (v == null || v.mainBody == null) return;
 

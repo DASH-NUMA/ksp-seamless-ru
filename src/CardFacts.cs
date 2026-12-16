@@ -188,30 +188,38 @@ namespace Seamless
 
         // ------------------------------------------------------------------ planet
 
-        /// <summary>A few facts about a planet for the arrival card.</summary>
-        public static List<string> Planet(CelestialBody b)
+        /// <summary>The planet facts for the arrival card: radius and gravity, atmosphere, and
+        /// day length and moons. The master switch and each section have their own setting.</summary>
+        public static List<string> Planet(CelestialBody b, Settings s)
         {
             var lines = new List<string>();
-            if (b == null) return lines;
+            if (b == null || s == null || !s.showPlanetFacts) return lines;
             try
             {
-                lines.Add(Loc.T("Radius", ArrivalText.Dist(b.Radius)) + "   ·   " + Loc.T("Gravity", b.GeeASL.ToString("0.00", Inv)));
-                if (b.atmosphere)
+                if (s.showPlanetSize)
+                    lines.Add(Loc.T("Radius", ArrivalText.Dist(b.Radius)) + "   ·   " + Loc.T("Gravity", b.GeeASL.ToString("0.00", Inv)));
+                if (s.showPlanetAtmosphere)
                 {
-                    double atm = b.atmospherePressureSeaLevel / 101.325;
-                    string p = atm >= 10 ? atm.ToString("N0", Inv) : atm >= 0.1 ? atm.ToString("0.0#", Inv) : atm.ToString("0.###", Inv);
-                    lines.Add(Loc.T(b.atmosphereContainsOxygen ? "AtmosphereOxygen" : "Atmosphere", p, ArrivalText.Dist(b.atmosphereDepth)));
+                    if (b.atmosphere)
+                    {
+                        double atm = b.atmospherePressureSeaLevel / 101.325;
+                        string p = atm >= 10 ? atm.ToString("N0", Inv) : atm >= 0.1 ? atm.ToString("0.0#", Inv) : atm.ToString("0.###", Inv);
+                        lines.Add(Loc.T(b.atmosphereContainsOxygen ? "AtmosphereOxygen" : "Atmosphere", p, ArrivalText.Dist(b.atmosphereDepth)));
+                    }
+                    else if (!b.isStar) lines.Add(Loc.T("NoAtmosphere"));
                 }
-                else if (!b.isStar) lines.Add(Loc.T("NoAtmosphere"));
-                var last = new List<string>();
-                if (!b.isStar)
+                if (s.showPlanetDayMoons)
                 {
-                    if (b.tidallyLocked) last.Add(Loc.T("TidallyLocked"));
-                    else if (b.rotates && b.solarDayLength > 0 && !double.IsInfinity(b.solarDayLength)) last.Add(Loc.T("DayLength", DayHours(b.solarDayLength)));
+                    var last = new List<string>();
+                    if (!b.isStar)
+                    {
+                        if (b.tidallyLocked) last.Add(Loc.T("TidallyLocked"));
+                        else if (b.rotates && b.solarDayLength > 0 && !double.IsInfinity(b.solarDayLength)) last.Add(Loc.T("DayLength", DayHours(b.solarDayLength)));
+                    }
+                    int n = b.orbitingBodies != null ? b.orbitingBodies.Count : 0;
+                    if (n > 0) last.Add(Loc.Count(b.isStar ? "Planets" : "Moons", n));
+                    if (last.Count > 0) lines.Add(string.Join("   ·   ", last.ToArray()));
                 }
-                int n = b.orbitingBodies != null ? b.orbitingBodies.Count : 0;
-                if (n > 0) last.Add(Loc.Count(b.isStar ? "Planets" : "Moons", n));
-                if (last.Count > 0) lines.Add(string.Join("   ·   ", last.ToArray()));
             }
             catch { }
             return lines;
